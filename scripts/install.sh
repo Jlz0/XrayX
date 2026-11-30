@@ -21,7 +21,7 @@ for arg in "$@"; do
 	case "$arg" in
 	--print-asset) PRINT_ASSET_ONLY=1 ;;
 	-h | --help)
-		sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'
+		sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'
 		exit 0
 		;;
 	*)
@@ -47,7 +47,10 @@ resolve_asset() {
 	Darwin) os_key="macos" ;;
 	FreeBSD) os_key="freebsd" ;;
 	OpenBSD) os_key="openbsd" ;;
-	*) die "unsupported operating system: $os" ;;
+	MINGW* | MSYS* | CYGWIN*)
+		die "this installer targets Linux/macOS/BSD; on Windows download XrayX-windows-64.zip (or -32.zip) from the release page and extract it"
+		;;
+	*) die "unsupported operating system: $os (supported: Linux, Darwin, FreeBSD, OpenBSD)" ;;
 	esac
 
 	case "$arch" in
@@ -56,13 +59,18 @@ resolve_asset() {
 	aarch64 | arm64) arch_key="arm64-v8a" ;;
 	armv7l | armv7) arch_key="arm32-v7a" ;;
 	armv6l | armv6) arch_key="arm32-v6" ;;
+	# armv5 has its own asset (linux-arm32-v5); armv8l is a 32-bit userland on an
+	# arm64 kernel, which runs the armv7 build.
+	armv5tel | armv5l | armv5) arch_key="arm32-v5" ;;
+	armv8l) arch_key="arm32-v7a" ;;
+	ppc64le) arch_key="ppc64le" ;;
 	riscv64) arch_key="riscv64" ;;
 	s390x) arch_key="s390x" ;;
 	mips64) arch_key="mips64" ;;
 	mips64el) arch_key="mips64le" ;;
 	mipsel) arch_key="mips32le" ;;
 	mips) arch_key="mips32" ;;
-	*) die "unsupported architecture: $arch" ;;
+	*) die "unsupported architecture: $arch (see the release page for the published assets)" ;;
 	esac
 
 	# macOS names its assets "macos-64"/"macos-arm64-v8a", everything else keeps
@@ -129,8 +137,16 @@ done
 
 mkdir -p "$INSTALL_DIR"
 if [ -w "$INSTALL_DIR" ]; then
-	install -m 0755 "$BIN_PATH" "${INSTALL_DIR}/${BINARY}" 2>/dev/null ||
-		{ cp "$BIN_PATH" "${INSTALL_DIR}/${BINARY}" && chmod 0755 "${INSTALL_DIR}/${BINARY}"; }
+	# install(1) applies -m on Linux/macOS, but some environments (MSYS, certain
+	# container filesystems) silently drop the mode, so the exec bit is set
+	# explicitly afterwards instead of trusting it.
+	if command -v install >/dev/null 2>&1 &&
+		install -m 0755 "$BIN_PATH" "${INSTALL_DIR}/${BINARY}" 2>/dev/null; then
+		:
+	else
+		cp "$BIN_PATH" "${INSTALL_DIR}/${BINARY}" || die "cannot copy the binary to ${INSTALL_DIR}"
+	fi
+	chmod 0755 "${INSTALL_DIR}/${BINARY}" || die "cannot make ${INSTALL_DIR}/${BINARY} executable"
 else
 	die "${INSTALL_DIR} is not writable; re-run with sudo or set INSTALL_DIR"
 fi

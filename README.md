@@ -42,7 +42,23 @@ XrayX 是一个**面板后端框架**：对接 sspanel-uim、v2board 等面板�
 curl -fsSL https://raw.githubusercontent.com/Jlz0/XrayX/main/scripts/install.sh | sh
 # 指定版本 / 目录：
 VERSION=v1.0.0 INSTALL_DIR=$HOME/.local/bin sh scripts/install.sh
+# 只解析当前平台会用到哪个资产（不下载）：
+sh scripts/install.sh --print-asset
 ```
+
+平台 → 资产映射（已对照 v1.0.0 的 22 个发布资产逐一验证）：
+
+| `uname -s` / `uname -m` | 资产 |
+| --- | --- |
+| Linux x86_64 / i686 | `XrayX-linux-64` / `-32` |
+| Linux aarch64 / armv7l / armv6l / armv5tel / armv8l | `-arm64-v8a` / `-arm32-v7a` / `-arm32-v6` / `-arm32-v5` / `-arm32-v7a` |
+| Linux riscv64 / s390x / ppc64le | `-riscv64` / `-s390x` / `-ppc64le` |
+| Linux mips / mipsel / mips64 / mips64el | `-mips32` / `-mips32le` / `-mips64` / `-mips64le` |
+| Darwin x86_64 / arm64 | `XrayX-macos-64` / `-arm64-v8a` |
+| FreeBSD amd64 / i386 / arm64 / armv7 | `-freebsd-64` / `-32` / `-arm64-v8a` / `-arm32-v7a` |
+| OpenBSD amd64 | `XrayX-openbsd-64` |
+
+脚本只在 Linux/macOS/FreeBSD/OpenBSD 上工作；**Windows 请直接下载 `XrayX-windows-64.zip`（或 `-32.zip`）解压使用**，脚本会明确提示而不是报 "unsupported"。
 
 手工安装：
 

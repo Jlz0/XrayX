@@ -1,0 +1,34 @@
+# Dependabot keeps two things current that matter for XrayX:
+#   - the Go module graph, above all github.com/xtls/xray-core, which is where
+#     every proxy-layer security fix reaches this project;
+#   - the GitHub Actions used by the release pipelines.
+#
+# Xray-core upgrades are always proposed as PRs, never auto-merged: the CI run
+# (build + vet + test) must pass first, because Xray-core occasionally renames
+# packages that XrayX imports.
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directory: "/"
+    schedule:
+      interval: daily
+      time: "03:00"
+      timezone: Asia/Shanghai
+    open-pull-requests-limit: 10
+    commit-message:
+      prefix: "deps"
+    groups:
+      xray-core:
+        patterns:
+          - "github.com/xtls/xray-core"
+          - "github.com/xtls/reality"
+      golang-x:
+        patterns:
+          - "golang.org/x/*"
+
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: "ci"

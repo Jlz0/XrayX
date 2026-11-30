@@ -1,0 +1,15 @@
+syntax = "proto3";
+
+package xrayx.app.mydispatcher;
+option csharp_namespace = "XrayX.App.Mydispatcher";
+option go_package = "github.com/Jlz0/XrayX/app/mydispatcher";
+option java_package = "com.xrayx.app.mydispatcher";
+option java_multiple_files = true;
+
+message SessionConfig {
+  reserved 1;
+}
+
+message Config {
+  SessionConfig settings = 1;
+}

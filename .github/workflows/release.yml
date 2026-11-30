@@ -1,0 +1,228 @@
+name: Release
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*.*.*"
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths:
+      - "**/*.go"
+      - "go.mod"
+      - "go.sum"
+      - ".github/workflows/release.yml"
+
+permissions:
+  contents: write
+
+env:
+  BINARY_NAME: XrayX
+
+jobs:
+  build:
+    env:
+      COSIGN_PRIVATE_KEY: ${{ secrets.COSIGN_PRIVATE_KEY }}
+      COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
+    strategy:
+      matrix:
+        goos: [windows, freebsd, openbsd, linux, darwin]
+        goarch: [amd64, 386]
+        exclude:
+          - goarch: 386
+            goos: darwin
+          - goarch: 386
+            goos: openbsd
+        include:
+          - goos: darwin
+            goarch: arm64
+          - goos: linux
+            goarch: arm
+            goarm: 7
+          - goos: linux
+            goarch: arm
+            goarm: 6
+          - goos: linux
+            goarch: arm
+            goarm: 5
+          - goos: android
+            goarch: arm64
+          - goos: linux
+            goarch: arm64
+          - goos: linux
+            goarch: riscv64
+          - goos: linux
+            goarch: mips64
+          - goos: linux
+            goarch: mips64le
+          - goos: linux
+            goarch: mipsle
+          - goos: linux
+            goarch: mips
+          - goos: linux
+            goarch: ppc64le
+          - goos: freebsd
+            goarch: arm64
+          - goos: freebsd
+            goarch: arm
+            goarm: 7
+          - goos: linux
+            goarch: s390x
+      fail-fast: false
+
+    runs-on: ubuntu-latest
+    env:
+      GOOS: ${{ matrix.goos }}
+      GOARCH: ${{ matrix.goarch }}
+      GOARM: ${{ matrix.goarm }}
+      CGO_ENABLED: 0
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Resolve release metadata
+        id: meta
+        run: |
+          # The friendly name keeps the "linux-64" style operators already use.
+          KEY="${GOOS}-${GOARCH}${GOARM}"
+          NAME=$(jq -r --arg k "$KEY" '.[$k].friendlyName // empty' < .github/build/friendly-filenames.json)
+          if [ -z "$NAME" ]; then
+            NAME="${KEY}"
+          fi
+          VERSION="${GITHUB_REF_NAME}"
+          if [ -z "$VERSION" ] || [ "${VERSION}" = "main" ]; then
+            VERSION="$(cat VERSION 2>/dev/null || echo dev)-$(git rev-parse --short HEAD)"
+          fi
+          COMMIT="$(git rev-parse --short=12 HEAD)"
+          BUILD_DATE="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          echo "friendly_name=$NAME" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "commit=$COMMIT" >> "$GITHUB_OUTPUT"
+          echo "build_date=$BUILD_DATE" >> "$GITHUB_OUTPUT"
+          echo "asset=$BINARY_NAME-$NAME" >> "$GITHUB_OUTPUT"
+          echo "GOOS=$GOOS GOARCH=$GOARCH GOARM=$GOARM -> $BINARY_NAME-$NAME ($VERSION, $COMMIT)"
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          check-latest: true
+
+      - name: Get project dependencies
+        run: go mod download
+
+      - name: Build
+        env:
+          LDFLAGS: >-
+            -s -w -buildid=
+            -X github.com/Jlz0/XrayX/internal/version.Version=${{ steps.meta.outputs.version }}
+            -X github.com/Jlz0/XrayX/internal/version.Commit=${{ steps.meta.outputs.commit }}
+            -X github.com/Jlz0/XrayX/internal/version.BuildDate=${{ steps.meta.outputs.build_date }}
+        run: |
+          mkdir -p build_assets
+          go build -v -trimpath -ldflags "$LDFLAGS" -o "build_assets/$BINARY_NAME" .
+
+      - name: Build MIPS softfloat
+        if: matrix.goarch == 'mips' || matrix.goarch == 'mipsle'
+        env:
+          LDFLAGS: >-
+            -s -w -buildid=
+            -X github.com/Jlz0/XrayX/internal/version.Version=${{ steps.meta.outputs.version }}
+            -X github.com/Jlz0/XrayX/internal/version.Commit=${{ steps.meta.outputs.commit }}
+            -X github.com/Jlz0/XrayX/internal/version.BuildDate=${{ steps.meta.outputs.build_date }}
+        run: |
+          GOMIPS=softfloat go build -v -trimpath -ldflags "$LDFLAGS" -o "build_assets/${BINARY_NAME}_softfloat" .
+
+      - name: Rename Windows binary
+        if: matrix.goos == 'windows'
+        run: |
+          cd build_assets
+          mv "$BINARY_NAME" "$BINARY_NAME.exe"
+
+      - name: Assemble release directory
+        run: |
+          cp README.md LICENSE CHANGELOG.md ./build_assets/
+          cp release/config/dns.json ./build_assets/dns.json
+          cp release/config/route.json ./build_assets/route.json
+          cp release/config/custom_outbound.json ./build_assets/custom_outbound.json
+          cp release/config/custom_inbound.json ./build_assets/custom_inbound.json
+          cp release/config/rulelist ./build_assets/rulelist
+          cp release/config/config.yml.example ./build_assets/config.yml
+          cp scripts/install.sh ./build_assets/install.sh
+          # Asset data is pinned by checksum: a mismatch fails the release
+          # instead of silently shipping a tampered geo database.
+          for entry in "geoip geoip geoip" "domain-list-community dlc geosite"; do
+            set -- $entry
+            URL="https://raw.githubusercontent.com/v2fly/$1/release/$2.dat"
+            FILE="./build_assets/$3.dat"
+            echo "Downloading $URL"
+            curl -fsSL --retry 3 --retry-delay 5 "$URL" -o "$FILE"
+            EXPECTED="$(curl -fsSL --retry 3 --retry-delay 5 "${URL}.sha256sum" | awk '{print $1}')"
+            ACTUAL="$(sha256sum "$FILE" | awk '{print $1}')"
+            if [ "$EXPECTED" != "$ACTUAL" ]; then
+              echo "::error::checksum mismatch for $3.dat (expected $EXPECTED, got $ACTUAL)"
+              exit 1
+            fi
+          done
+
+      - name: Create archive and checksums
+        run: |
+          cd build_assets
+          touch -mt "$(date +%Y01010000)" ./*
+          zip -9vr "../${{ steps.meta.outputs.asset }}.zip" .
+          cd ..
+          FILE="${{ steps.meta.outputs.asset }}.zip"
+          for METHOD in md5 sha1 sha256 sha512; do
+            openssl dgst -"$METHOD" "$FILE" | sed 's/([^)]*)//g' >> "$FILE.dgst"
+          done
+          sha256sum "$FILE" > "$FILE.sha256"
+
+      - name: Sign the checksum file (optional)
+        # Keyless/OIDC signing is deliberately not the default: a signature is only
+        # meaningful if the verification certificate is published, so this runs only
+        # when the repository provides a cosign key pair. Secrets cannot be used in
+        # `if:`, hence the job-level env promoted above.
+        if: env.COSIGN_PRIVATE_KEY != ''
+        run: |
+          FILE="${{ steps.meta.outputs.asset }}.zip.sha256"
+          go install github.com/sigstore/cosign/v2/cmd/cosign@latest
+          "$(go env GOPATH)/bin/cosign" sign-blob --yes \
+            --key env://COSIGN_PRIVATE_KEY \
+            --output-signature "${FILE}.sig" \
+            --output-certificate "${FILE}.pem" \
+            "$FILE"
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.meta.outputs.asset }}
+          path: |
+            ./${{ steps.meta.outputs.asset }}.zip
+            ./${{ steps.meta.outputs.asset }}.zip.dgst
+            ./${{ steps.meta.outputs.asset }}.zip.sha256
+            ./${{ steps.meta.outputs.asset }}.zip.sha256.sig
+            ./${{ steps.meta.outputs.asset }}.zip.sha256.pem
+
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: ./dist
+          merge-multiple: true
+
+      - name: Upload binaries to the release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            ./dist/*.zip
+            ./dist/*.zip.dgst
+            ./dist/*.zip.sha256
+            ./dist/*.zip.sha256.sig
+            ./dist/*.zip.sha256.pem
+          fail_on_unmatched_files: true

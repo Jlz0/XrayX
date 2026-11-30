@@ -1,0 +1,38 @@
+# Binaries and release artifacts
+/XrayX
+/XrayX.exe
+/XrayX_softfloat
+/dist/
+*.zip
+*.zip.dgst
+*.zip.sha256
+main
+
+# Go workspace and build output
+go.work
+go.work.sum
+/out
+/gen
+*.test
+*.out
+*.prof
+coverage.txt
+
+# IDE / editor
+.idea/
+*.iml
+.vscode/
+*.swp
+*~
+
+# Local runtime state (never commit secrets or generated certificates)
+config.yml
+access.log
+error.log
+.lego/
+cert/
+*.pem
+*.key
+
+# Local scratch directories used while working on the fork
+/_scratch/

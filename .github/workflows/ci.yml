@@ -1,0 +1,82 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build, vet and test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          check-latest: true
+
+      - name: Verify formatting
+        run: |
+          unformatted="$(gofmt -l . | grep -v '^vendor/' || true)"
+          if [ -n "$unformatted" ]; then
+            echo "::error::gofmt required for:"
+            echo "$unformatted"
+            exit 1
+          fi
+
+      - name: Download modules
+        run: go mod download
+
+      - name: Verify go.mod is tidy
+        run: |
+          go mod tidy
+          if ! git diff --quiet -- go.mod go.sum; then
+            echo "::error::go.mod/go.sum are not tidy; run 'go mod tidy' and commit the result"
+            git diff -- go.mod go.sum
+            exit 1
+          fi
+
+      - name: Build
+        run: go build -v ./...
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Test
+        run: go test ./... -race -count=1
+
+  rename-check:
+    name: Old brand and module path must be gone
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Grep for XrayR references
+        run: |
+          # Attribution in README/CHANGELOG/docs is expected; source code, build
+          # files and release configs are not allowed to keep the old identity.
+          # This workflow itself is excluded because it contains the pattern.
+          hits="$(grep -rIn --exclude-dir=.git --exclude-dir=docs --exclude=ci.yml \
+                    -E 'XrayR-project/XrayR|XrayR-doc' \
+                    --include='*.go' --include='*.yml' --include='*.yaml' \
+                    --include='Dockerfile' --include='*.json' . || true)"
+          if [ -n "$hits" ]; then
+            echo "::error::Old module path or documentation URL still present:"
+            echo "$hits"
+            exit 1
+          fi
+
+      - name: Verify module path
+        run: |
+          head -n 1 go.mod | grep -qx 'module github.com/Jlz0/XrayX' \
+            || { echo "::error::go.mod module path must be github.com/Jlz0/XrayX"; exit 1; }

@@ -1,0 +1,102 @@
+name: Xray-core follow-up
+
+# XrayX is an independent project, but the proxy layer it drives (Xray-core) is
+# not: every upstream release may contain a security fix that only reaches XrayX
+# users through a version bump. This workflow turns that into a weekly task
+# instead of a thing someone remembers to check.
+on:
+  schedule:
+    - cron: "0 2 * * 1" # Mondays 02:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    name: Compare pinned Xray-core with upstream releases
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Read pinned version
+        id: pinned
+        run: |
+          VERSION=$(grep -E '^\s*github\.com/xtls/xray-core\s' go.mod | awk '{print $2}')
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "pinned Xray-core module version: $VERSION"
+
+      - name: Compare with upstream and report
+        uses: actions/github-script@v7
+        env:
+          PINNED: ${{ steps.pinned.outputs.version }}
+        with:
+          script: |
+            const pinned = process.env.PINNED;
+            const { data: releases } = await github.rest.repos.listReleases({
+              owner: 'XTLS',
+              repo: 'Xray-core',
+              per_page: 20,
+            });
+            const stable = releases
+              .filter((r) => !r.draft && !r.prerelease)
+              .sort((a, b) => new Date(b.published_at) - new Date(a.published_at))[0];
+            if (!stable) {
+              core.setFailed('no stable Xray-core release found');
+              return;
+            }
+            core.info(`upstream latest release: ${stable.tag_name} (${stable.published_at})`);
+            core.info(`XrayX pins module version: ${pinned}`);
+
+            // The Go module version and the release tag use different schemes
+            // (module: v1.YYMMDD.Z, release: vYY.MM.DD), so the two strings are
+            // never equal. Normalise the release tag to the module pattern and
+            // compare that instead; anything ambiguous is reported, not guessed.
+            const m = /^v(\d{2})\.(\d{2})\.(\d{1,2})$/.exec(stable.tag_name);
+            const expectedModuleVersion = m ? `v1.${m[1]}${m[2].padStart(2, '0')}${m[3].padStart(2, '0')}.` : null;
+            const upToDate = expectedModuleVersion && pinned.startsWith(expectedModuleVersion);
+
+            if (upToDate) {
+              core.info('pinned Xray-core is up to date with the latest upstream release');
+              return;
+            }
+
+            const title = `Xray-core ${stable.tag_name} is available (pinned: ${pinned})`;
+            const body = [
+              `Upstream release: ${stable.html_url}`,
+              `Release date: ${stable.published_at}`,
+              `Pinned module version in go.mod: \`${pinned}\``,
+              expectedModuleVersion
+                ? `Expected module version pattern: \`${expectedModuleVersion}x\``
+                : 'Could not derive the expected module version from the release tag; check the tag manually.',
+              '',
+              'Checklist (see docs/XRAY_CORE_TRACKING.md):',
+              '- [ ] Read the upstream release notes for security fixes',
+              '- [ ] Bump `github.com/xtls/xray-core` in go.mod (module version, not the release tag)',
+              '- [ ] `go build ./... && go vet ./... && go test ./...`',
+              '- [ ] Verify the release asset checksums still verify in the release workflow',
+              '- [ ] Add a CHANGELOG entry under "Security" naming the upstream release',
+            ].join('\n');
+
+            const { data: issues } = await github.rest.issues.listForRepo({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              state: 'open',
+              labels: 'xray-core',
+              per_page: 50,
+            });
+            const existing = issues.find((i) => i.title.includes(stable.tag_name));
+            if (existing) {
+              core.info(`issue already open: #${existing.number}`);
+              return;
+            }
+            const issue = await github.rest.issues.create({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              title,
+              body,
+              labels: ['xray-core', 'security-followup'],
+            });
+            core.info(`opened issue #${issue.data.number}`);

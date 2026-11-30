@@ -1,0 +1,121 @@
+package v2raysocks_test
+
+import (
+	"os"
+	"testing"
+
+	"github.com/Jlz0/XrayX/api"
+	"github.com/Jlz0/XrayX/api/v2raysocks"
+)
+
+func CreateClient() api.API {
+	apiConfig := &api.Config{
+		APIHost:  "https://127.0.0.1/",
+		Key:      "123456789",
+		NodeID:   280002,
+		NodeType: "V2ray",
+	}
+	client := v2raysocks.New(apiConfig)
+	return client
+}
+
+func TestGetV2rayNodeinfo(t *testing.T) {
+	if os.Getenv("XRAYX_PANEL_INTEGRATION") == "" {
+		t.Skip("requires a live panel at the configured ApiHost; set XRAYX_PANEL_INTEGRATION=1 to run")
+	}
+	client := CreateClient()
+	client.Debug()
+	nodeInfo, err := client.GetNodeInfo()
+	if err != nil {
+		t.Error(err)
+	}
+	t.Log(nodeInfo)
+}
+
+func TestGetSSNodeinfo(t *testing.T) {
+	if os.Getenv("XRAYX_PANEL_INTEGRATION") == "" {
+		t.Skip("requires a live panel at the configured ApiHost; set XRAYX_PANEL_INTEGRATION=1 to run")
+	}
+	apiConfig := &api.Config{
+		APIHost:  "https://127.0.0.1/",
+		Key:      "123456789",
+		NodeID:   280009,
+		NodeType: "Shadowsocks",
+	}
+	client := v2raysocks.New(apiConfig)
+	nodeInfo, err := client.GetNodeInfo()
+	if err != nil {
+		t.Error(err)
+	}
+	t.Log(nodeInfo)
+}
+
+func TestGetTrojanNodeinfo(t *testing.T) {
+	if os.Getenv("XRAYX_PANEL_INTEGRATION") == "" {
+		t.Skip("requires a live panel at the configured ApiHost; set XRAYX_PANEL_INTEGRATION=1 to run")
+	}
+	apiConfig := &api.Config{
+		APIHost:  "https://127.0.0.1/",
+		Key:      "123456789",
+		NodeID:   280008,
+		NodeType: "Trojan",
+	}
+	client := v2raysocks.New(apiConfig)
+	nodeInfo, err := client.GetNodeInfo()
+	if err != nil {
+		t.Error(err)
+	}
+	t.Log(nodeInfo)
+}
+
+func TestGetUserList(t *testing.T) {
+	if os.Getenv("XRAYX_PANEL_INTEGRATION") == "" {
+		t.Skip("requires a live panel at the configured ApiHost; set XRAYX_PANEL_INTEGRATION=1 to run")
+	}
+	client := CreateClient()
+
+	userList, err := client.GetUserList()
+	if err != nil {
+		t.Error(err)
+	}
+
+	t.Log(userList)
+}
+
+func TestReportReportUserTraffic(t *testing.T) {
+	if os.Getenv("XRAYX_PANEL_INTEGRATION") == "" {
+		t.Skip("requires a live panel at the configured ApiHost; set XRAYX_PANEL_INTEGRATION=1 to run")
+	}
+	client := CreateClient()
+	userList, err := client.GetUserList()
+	if err != nil {
+		t.Error(err)
+	}
+	generalUserTraffic := make([]api.UserTraffic, len(*userList))
+	for i, userInfo := range *userList {
+		generalUserTraffic[i] = api.UserTraffic{
+			UID:      userInfo.UID,
+			Upload:   114514,
+			Download: 114514,
+		}
+	}
+	// client.Debug()
+	err = client.ReportUserTraffic(&generalUserTraffic)
+	if err != nil {
+		t.Error(err)
+	}
+}
+
+func TestGetNodeRule(t *testing.T) {
+	if os.Getenv("XRAYX_PANEL_INTEGRATION") == "" {
+		t.Skip("requires a live panel at the configured ApiHost; set XRAYX_PANEL_INTEGRATION=1 to run")
+	}
+	client := CreateClient()
+	client.Debug()
+	ruleList, err := client.GetNodeRule()
+	if err != nil {
+		t.Error(err)
+	}
+
+	t.Log(ruleList)
+}

@@ -1,0 +1,11 @@
+# Keep the repository line-ending neutral so a Windows checkout and the Linux
+# release runners produce byte-identical sources. Shell scripts must stay LF or
+# they fail to execute on Alpine/Debian.
+* text=auto eol=lf
+*.sh text eol=lf
+*.go text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.md text eol=lf
+*.dat binary
+*.zip binary

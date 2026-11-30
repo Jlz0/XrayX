@@ -76,6 +76,20 @@ go run . -c release/config/config.yml.example
 冒烟时预期看到“panel is unreachable, node queued for retry”，进程保持存活，
 `Ctrl-C` 后优雅退出。
 
+## 发布目标说明
+
+`release.yml` 的矩阵覆盖 linux（amd64/386/armv5-7/arm64/riscv64/mips/mips64/s390x/ppc64le）、
+windows、darwin、freebsd、openbsd。**`android/arm64` 已从前台矩阵移除**：
+
+- 依赖链 `api -> xray-core/infra/conf -> transport/internet/finalmask/realm -> pion/stun/v3
+  -> pion/transport/v4/stdnet -> github.com/wlynxg/anet v0.0.5` 中，
+  `anet/interface_android.go` 使用 `//go:linkname zoneCache net.zoneCache`；
+- Go 1.23 起链接器默认校验 linkname 目标，android 目标直接报
+  `link: github.com/wlynxg/anet: invalid reference to net.zoneCache`（本地可复现）；
+- 该目标为 XrayR 时代的遗留产物，XrayX 是服务端守护进程，Termux 用户使用
+  `linux-arm64-v8a` 即可；确需 `GOOS=android` 可用
+  `go build -ldflags=-checklinkname=0` 自行构建（注意这会关闭该安全检查）。
+
 ## 后续待办（不在 v1.0.0 范围）
 
 1. Xray-core 升级到 `v26.11.9`（决策 D1，需要联网）；

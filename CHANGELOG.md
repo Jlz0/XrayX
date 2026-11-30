@@ -133,6 +133,12 @@ See `docs/BUGFIXES.md` for the full list with root cause and verification. Highl
   `CanSpliceCopy` assignment.
 - Duplicated adapter internals superseded by `api/httpclient.go` and
   `api/helpers.go` (about 660 lines).
+- `android/arm64` release target: `github.com/wlynxg/anet` (via xray-core ->
+  `pion/stun`) uses `//go:linkname zoneCache net.zoneCache` in an android-only
+  file, which the Go 1.23+ linkname checker rejects, so the target produced no
+  binary. Termux users run the `linux-arm64-v8a` build; a local `GOOS=android`
+  build is still possible with `-ldflags=-checklinkname=0` (documented in
+  `docs/EXECUTION_PLAN.md`).
 
 ### Security
 

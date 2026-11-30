@@ -42,8 +42,13 @@ jobs:
           - goos: linux
             goarch: arm
             goarm: 5
-          - goos: android
-            goarch: arm64
+          # android/arm64 is intentionally NOT built here: github.com/wlynxg/anet
+          # (pulled in through xray-core -> pion/stun) uses
+          # `//go:linkname zoneCache net.zoneCache` in its android-only file, which
+          # the Go 1.23+ linkname checker rejects ("invalid reference to
+          # net.zoneCache"). Termux runs the linux/arm64 binary; anyone who needs a
+          # GOOS=android build can compile it locally with
+          # `-ldflags=-checklinkname=0` and accept that the check is bypassed.
           - goos: linux
             goarch: arm64
           - goos: linux

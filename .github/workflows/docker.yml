@@ -74,10 +74,17 @@ jobs:
       - name: Build and push by digest
         id: build
         uses: docker/build-push-action@v6
+        env:
+          # Keep buildkit from re-encoding non-ASCII label values with the host
+          # locale; the repo description is Chinese and arrived mangled in the
+          # v1.0.0 image ("涓嶆槸…" instead of "不是…").
+          LC_ALL: C.UTF-8
         with:
           context: .
           platforms: ${{ matrix.platform }}
-          labels: ${{ steps.meta.outputs.labels }}
+          labels: |
+            ${{ steps.meta.outputs.labels }}
+            org.opencontainers.image.description=Panel backend framework driving Xray-core (not a proxy core)
           build-args: |
             VERSION=${{ github.ref_name }}
             COMMIT=${{ github.sha }}

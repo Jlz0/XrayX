@@ -17,11 +17,39 @@ INSTALL_DIR="${INSTALL_DIR:-/usr/local/bin}"
 VERSION="${VERSION:-latest}"
 PRINT_ASSET_ONLY=0
 
+# Helpers are defined before the argument loop because the loop can call usage().
+die() {
+	echo "error: $*" >&2
+	exit 1
+}
+
+# usage prints the header block of this file. When the script is piped
+# (`curl … | sh`) $0 is the shell name, not a file, so the embedded copy is used
+# instead of failing with "sed: can't read sh".
+usage() {
+	if [ -f "$0" ] && [ -r "$0" ]; then
+		sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'
+		return
+	fi
+	cat <<'USAGE'
+XrayX installer.
+
+Downloads a release asset, verifies its SHA-256 and installs the binary.
+POSIX sh only: it must run on Alpine, Debian, FreeBSD and macOS without bash.
+
+Usage:
+  curl -fsSL https://raw.githubusercontent.com/Jlz0/XrayX/main/scripts/install.sh | sh
+  VERSION=v1.0.0 sh scripts/install.sh
+  INSTALL_DIR=$HOME/.local/bin sh scripts/install.sh
+  sh scripts/install.sh --print-asset     # resolve the asset name only
+USAGE
+}
+
 for arg in "$@"; do
 	case "$arg" in
 	--print-asset) PRINT_ASSET_ONLY=1 ;;
 	-h | --help)
-		sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'
+		usage
 		exit 0
 		;;
 	*)
@@ -30,11 +58,6 @@ for arg in "$@"; do
 		;;
 	esac
 done
-
-die() {
-	echo "error: $*" >&2
-	exit 1
-}
 
 # resolve_asset maps the running platform onto the release file naming scheme
 # used by .github/build/friendly-filenames.json.

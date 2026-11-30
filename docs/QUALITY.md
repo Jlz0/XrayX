@@ -100,3 +100,5 @@ CI（`.github/workflows/ci.yml`）在 Linux runner 上执行 `go test ./... -rac
    `module github.com/Jlz0/XrayX`。
 7. `Test` 失败时会把首个失败包/用例写成 check annotation，并上传 `test.log` 工件，避免只有
    一大段折叠日志可看。
+8. `internal/ciyaml` 测试用严格 YAML 解码器解析 `.github/workflows/*`：重复映射键（GitHub 会
+   静默判为非法 workflow，表现为「0 个 job 的启动失败」）在本地就会失败。

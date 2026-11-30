@@ -21,9 +21,6 @@ env:
 
 jobs:
   build:
-    env:
-      COSIGN_PRIVATE_KEY: ${{ secrets.COSIGN_PRIVATE_KEY }}
-      COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
     strategy:
       matrix:
         goos: [windows, freebsd, openbsd, linux, darwin]
@@ -76,6 +73,10 @@ jobs:
       GOARCH: ${{ matrix.goarch }}
       GOARM: ${{ matrix.goarm }}
       CGO_ENABLED: 0
+      # Secrets cannot be referenced from `if:` expressions, so they are promoted
+      # to job-level env and the optional signing step tests env instead.
+      COSIGN_PRIVATE_KEY: ${{ secrets.COSIGN_PRIVATE_KEY }}
+      COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -219,10 +220,7 @@ jobs:
       - name: Upload binaries to the release
         uses: softprops/action-gh-release@v2
         with:
-          files: |
-            ./dist/*.zip
-            ./dist/*.zip.dgst
-            ./dist/*.zip.sha256
-            ./dist/*.zip.sha256.sig
-            ./dist/*.zip.sha256.pem
+          # One glob so the signature files (only produced when cosign is
+          # configured) never make the release fail on an unmatched pattern.
+          files: ./dist/*.zip*
           fail_on_unmatched_files: true

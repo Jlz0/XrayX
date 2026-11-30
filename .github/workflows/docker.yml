@@ -1,9 +1,20 @@
 name: Publish Docker image
 
 on:
-  release:
-    types: [published]
+  # Tag pushes are used instead of `release: published`: a release created by the
+  # workflow itself uses GITHUB_TOKEN, and events raised with that token do not
+  # start new workflow runs (GitHub recursion guard). The first v1.0.0 release
+  # proved it: the tag run produced release assets but no image build.
+  push:
+    tags:
+      - "v*.*.*"
   workflow_dispatch:
+
+# A tag push and a manual dispatch of the same ref must not publish the same
+# manifest twice.
+concurrency:
+  group: docker-${{ github.ref }}
+  cancel-in-progress: false
 
 permissions:
   contents: read

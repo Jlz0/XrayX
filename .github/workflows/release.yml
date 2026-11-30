@@ -229,3 +229,20 @@ jobs:
           # configured) never make the release fail on an unmatched pattern.
           files: ./dist/*.zip*
           fail_on_unmatched_files: true
+          body: |
+            XrayX ${{ github.ref_name }}
+
+            **Positioning**: a panel backend framework (sspanel-uim / v2board / PMpanel /
+            Proxypanel / V2RaySocks / GoV2Panel / BunPanel) that drives Xray-core. It is
+            not a proxy core, and it does not track the abandoned XrayR upstream.
+
+            **Provenance**
+            - XrayR fork point: `dd786ef3a956ef6f9182771180d9dd126ef9fc81` (see docs/provenance/BASELINE.md)
+            - Xray-core: `v1.260327.1-0.20261109052709-676eaf66f8f0` (upstream `v26.11.9`)
+            - Licence: MPL-2.0, inherited from XrayR and Xray-core
+
+            **Upgrading from XrayR**: the existing `config.yml` works unchanged; new keys
+            (`Log.Format`, `Retry`, `Observability`) are optional. See docs/MIGRATION.md.
+
+            Full change list, cleanup/bug-fix/quality inventories and the Xray-core
+            follow-up runbook ship inside the archive (`CHANGELOG.md`, `docs/`).

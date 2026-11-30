@@ -52,7 +52,29 @@ jobs:
         run: go vet ./...
 
       - name: Test
-        run: go test ./... -race -count=1
+        run: |
+          set -o pipefail
+          # Keep the full log: when the race detector fires, the useful part is a
+          # multi-line stack that the UI collapses. The first failing package and
+          # test are also surfaced as a check annotation so the run summary shows
+          # the culprit without opening the log.
+          if ! go test ./... -race -count=1 -timeout 10m 2>&1 | tee test.log; then
+            summary="$(grep -m 5 -E '^--- FAIL|WARNING: DATA RACE|^panic:' test.log | tr '\n' ';' || true)"
+            echo "::error::go test failed: ${summary:-see the test-log artifact}"
+            echo "::group::failure excerpt"
+            grep -nE -- '^--- FAIL|^FAIL|WARNING: DATA RACE|^panic:|^\s+--- FAIL' -A 25 test.log || true
+            echo "::endgroup::"
+            exit 1
+          fi
+
+      - name: Upload test log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-log
+          path: test.log
+          if-no-files-found: ignore
+          retention-days: 5
 
   rename-check:
     name: Old brand and module path must be gone
@@ -62,19 +84,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Grep for XrayR references
-        run: |
-          # Attribution in README/CHANGELOG/docs is expected; source code, build
-          # files and release configs are not allowed to keep the old identity.
-          # This workflow itself is excluded because it contains the pattern.
-          hits="$(grep -rIn --exclude-dir=.git --exclude-dir=docs --exclude=ci.yml \
-                    -E 'XrayR-project/XrayR|XrayR-doc' \
-                    --include='*.go' --include='*.yml' --include='*.yaml' \
-                    --include='Dockerfile' --include='*.json' . || true)"
-          if [ -n "$hits" ]; then
-            echo "::error::Old module path or documentation URL still present:"
-            echo "$hits"
-            exit 1
-          fi
+        run: sh scripts/check-rename.sh
 
       - name: Verify module path
         run: |

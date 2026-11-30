@@ -84,24 +84,31 @@ func (s *Server) Start(addr, path string) error {
 	mux.HandleFunc("/metrics", s.handleMetrics)
 	mux.HandleFunc(path, s.handleStatus)
 
-	s.mu.Lock()
-	s.listener = listener
-	s.addr = listener.Addr().String()
-	s.server = &http.Server{
+	// The server is fully constructed before it is published, and the serving
+	// goroutine only touches its own locals. Reading the struct fields from the
+	// goroutine races with Close, which is what the race detector reported on the
+	// first CI run.
+	srv := &http.Server{
 		Handler:           mux,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      10 * time.Second,
 		IdleTimeout:       60 * time.Second,
 	}
+	boundAddr := listener.Addr().String()
+
+	s.mu.Lock()
+	s.listener = listener
+	s.addr = boundAddr
+	s.server = srv
 	s.mu.Unlock()
 
 	go func() {
-		if err := s.server.Serve(listener); err != nil && err != http.ErrServerClosed {
+		if err := srv.Serve(listener); err != nil && err != http.ErrServerClosed {
 			log.WithField("component", "observability").Errorf("status server stopped: %v", err)
 		}
 	}()
-	log.WithFields(log.Fields{"component": "observability", "addr": s.addr, "path": path}).
+	log.WithFields(log.Fields{"component": "observability", "addr": boundAddr, "path": path}).
 		Info("status endpoint started")
 	return nil
 }
@@ -112,21 +119,25 @@ func (s *Server) Close() error {
 	s.closeOnce.Do(func() {
 		s.mu.Lock()
 		server := s.server
+		addr := s.addr
 		s.server = nil
 		s.listener = nil
 		s.mu.Unlock()
-		if server != nil {
-			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-			defer cancel()
-			if closeErr := server.Shutdown(ctx); closeErr != nil {
-				err = fmt.Errorf("shutdown status server: %w", closeErr)
-				return
-			}
+
+		if server == nil {
+			return
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if closeErr := server.Shutdown(ctx); closeErr != nil {
+			err = fmt.Errorf("shutdown status server: %w", closeErr)
+			return
+		}
+		if addr != "" {
+			log.WithFields(log.Fields{"component": "observability", "addr": addr}).
+				Debug("status endpoint stopped")
 		}
 	})
-	if s.addr != "" {
-		log.WithField("component", "observability").Debug("status endpoint stopped")
-	}
 	return err
 }
 

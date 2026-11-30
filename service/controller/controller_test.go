@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"strings"
 	"testing"
 
 	"github.com/xtls/xray-core/app/dispatcher"
@@ -121,6 +122,34 @@ func newController(t *testing.T, instance *core.Instance, client api.API, config
 	return New(instance, client, config, "SSpanel")
 }
 
+// startController starts c, retrying with a fresh port when the reserved port was
+// taken between freePort() and the actual bind. `go test ./...` runs packages in
+// parallel, so another package can legitimately grab the port in that window.
+func startController(t *testing.T, instance *core.Instance, client *fakeAPI, node *api.NodeInfo, config *Config) *Controller {
+	t.Helper()
+	var lastErr error
+	for attempt := 0; attempt < 3; attempt++ {
+		c := newController(t, instance, client, config)
+		lastErr = c.Start()
+		if lastErr == nil {
+			return c
+		}
+		if !isPortConflict(lastErr) {
+			t.Fatalf("Start() = %v", lastErr)
+		}
+		node.Port = freePort(t)
+		client.node = *node
+	}
+	t.Fatalf("Start() kept failing on port conflicts: %v", lastErr)
+	return nil
+}
+
+func isPortConflict(err error) bool {
+	message := err.Error()
+	return strings.Contains(message, "address already in use") ||
+		strings.Contains(message, "Only one usage of each socket address")
+}
+
 func TestControllerStartAppliesNodeAndCloseRemovesIt(t *testing.T) {
 	instance := testCore(t)
 	node := shadowsocksNode(t)
@@ -132,10 +161,7 @@ func TestControllerStartAppliesNodeAndCloseRemovesIt(t *testing.T) {
 		},
 	}
 
-	c := newController(t, instance, client, &Config{ListenIP: "127.0.0.1", DisableGetRule: true})
-	if err := c.Start(); err != nil {
-		t.Fatalf("Start() = %v, want nil", err)
-	}
+	c := startController(t, instance, client, &node, &Config{ListenIP: "127.0.0.1", DisableGetRule: true})
 
 	ibm := instance.GetFeature(inbound.ManagerType()).(inbound.Manager)
 	tag := fmt.Sprintf("Shadowsocks_127.0.0.1_%d", node.Port)
@@ -159,10 +185,7 @@ func TestControllerStartTwiceIsIdempotent(t *testing.T) {
 	node := shadowsocksNode(t)
 	client := &fakeAPI{node: node}
 
-	c := newController(t, instance, client, &Config{ListenIP: "127.0.0.1", DisableGetRule: true})
-	if err := c.Start(); err != nil {
-		t.Fatalf("Start() = %v", err)
-	}
+	c := startController(t, instance, client, &node, &Config{ListenIP: "127.0.0.1", DisableGetRule: true})
 	defer func() { _ = c.Close() }()
 
 	if err := c.Start(); err != nil {
@@ -243,10 +266,7 @@ func TestControllerAppliesUserListWithoutTLS(t *testing.T) {
 		node:  node,
 		users: []api.UserInfo{{UID: 42, Email: "carol", Passwd: "key-material"}},
 	}
-	c := newController(t, instance, client, &Config{ListenIP: "127.0.0.1", DisableGetRule: true})
-	if err := c.Start(); err != nil {
-		t.Fatalf("Start() = %v", err)
-	}
+	c := startController(t, instance, client, &node, &Config{ListenIP: "127.0.0.1", DisableGetRule: true})
 	defer func() { _ = c.Close() }()
 
 	// The controller registers a stats counter per user and direction; presence

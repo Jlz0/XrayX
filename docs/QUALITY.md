@@ -95,5 +95,8 @@ CI（`.github/workflows/ci.yml`）在 Linux runner 上执行 `go test ./... -rac
 3. `go build ./...`；
 4. `go vet ./...`；
 5. `go test ./... -race`；
-6. `rename-check`：源码/构建文件中不得出现 `XrayR-project/XrayR`、`XrayR-doc`，且 `go.mod` 首行必须是
+6. `rename-check`：`sh scripts/check-rename.sh`（用 `git grep` + pathspec，只扫已跟踪的
+   源码/构建/配置；README、CHANGELOG、docs 的署名不受限制），外加 `go.mod` 首行必须是
    `module github.com/Jlz0/XrayX`。
+7. `Test` 失败时会把首个失败包/用例写成 check annotation，并上传 `test.log` 工件，避免只有
+   一大段折叠日志可看。

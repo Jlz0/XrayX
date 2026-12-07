@@ -29,7 +29,7 @@ jobs:
           echo "pinned Xray-core module version: $VERSION"
 
       - name: Compare with upstream and report
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         env:
           PINNED: ${{ steps.pinned.outputs.version }}
         with:

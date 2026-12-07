@@ -111,7 +111,7 @@ jobs:
           echo "GOOS=$GOOS GOARCH=$GOARCH GOARM=$GOARM -> $BINARY_NAME-$NAME ($VERSION, $COMMIT)"
 
       - name: Set up Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
           check-latest: true

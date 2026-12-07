@@ -73,7 +73,7 @@ jobs:
 
       - name: Build and push by digest
         id: build
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         env:
           # Keep buildkit from re-encoding non-ASCII label values with the host
           # locale; the repo description is Chinese and arrived mangled in the
